@@ -19,7 +19,7 @@ export default function DeleteButton({ id }: { id: number }) {
 
     setDeleting(true);
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/dosen/${id}`, {
+      const response = await fetch(`/api/dosen/${id}`, {
         method: "DELETE",
         headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
       });

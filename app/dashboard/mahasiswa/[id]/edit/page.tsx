@@ -3,11 +3,12 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter, useParams } from "next/navigation";
 import Cookies from "js-cookie";
-
-interface ProgramStudi {
-  id: number;
-  program_studi: string;
-}
+import {
+  getProgramStudiList,
+  getProgramStudiIdByName,
+  PROGRAM_STUDI_OPTIONS,
+  type ProgramStudi,
+} from "../../programStudi";
 
 function getJenisKelaminValue(value: unknown): string {
   if (value === true || value === 1 || value === "1" || value === "true" || value === "Laki-laki") {
@@ -58,36 +59,27 @@ export default function EditMahasiswaPage() {
         }
         const headers = { Authorization: `Bearer ${token}`, Accept: "application/json" };
 
-        const resProdi = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/mahasiswa`, { headers });
+        const resProdi = await fetch("/api/mahasiswa", {
+          headers,
+          cache: "no-store",
+        });
         if (resProdi.status === 401) {
           expireSession();
           return;
         }
         if (resProdi.ok) {
           const dataProdi = await resProdi.json();
-          const mahasiswas = Array.isArray(dataProdi)
-            ? dataProdi
-            : Array.isArray(dataProdi.data)
-              ? dataProdi.data
-              : Array.isArray(dataProdi.data?.data)
-                ? dataProdi.data.data
-                : [];
-          const uniqueProdi = new Map<number, string>();
-          mahasiswas.forEach((mhs: {
-            program_studi_id?: number;
-            program_studi?: { id?: number; program_studi?: string };
-          }) => {
-            const id = mhs.program_studi_id ?? mhs.program_studi?.id;
-            const name = mhs.program_studi?.program_studi;
-            if (id && name) uniqueProdi.set(id, name);
-          });
-          setProdiList(Array.from(uniqueProdi, ([id, program_studi]) => ({ id, program_studi })));
+          const programs = getProgramStudiList(dataProdi);
+          setProdiList(programs.length > 0 ? programs : PROGRAM_STUDI_OPTIONS);
         } else {
           setProdiError("Daftar program studi gagal dimuat.");
         }
 
         // Fetch Detail Mahasiswa
-        const resMhs = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/mahasiswa/${id}`, { headers });
+        const resMhs = await fetch(`/api/mahasiswa/${encodeURIComponent(String(id))}`, {
+          headers,
+          cache: "no-store",
+        });
         if (resMhs.status === 401) {
           expireSession();
           return;
@@ -99,7 +91,18 @@ export default function EditMahasiswaPage() {
             nim: mhs.nim || "",
             nama: mhs.nama || "",
             email: mhs.email || "",
-            program_studi_id: String(mhs.program_studi_id ?? mhs.program_studi?.id ?? ""),
+            program_studi_id:
+              typeof mhs.program_studi_id === "number"
+                ? String(mhs.program_studi_id)
+                : typeof mhs.program_studi_id === "string"
+                  ? mhs.program_studi_id
+                  : typeof mhs.program_studi?.id === "number"
+                    ? String(mhs.program_studi.id)
+                    : getProgramStudiIdByName(
+                        typeof mhs.program_studi === "string"
+                          ? mhs.program_studi
+                          : mhs.nama_program_studi,
+                      ),
             nomor_hp: mhs.nomor_hp || mhs.no_hp || "",
             jenis_kelamin: getJenisKelaminValue(mhs.jenis_kelamin),
             tempat_lahir: mhs.tempat_lahir || "",
@@ -154,7 +157,7 @@ export default function EditMahasiswaPage() {
         jenis_kelamin: formData.jenis_kelamin === "true",
       };
 
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/mahasiswa/${id}`, {
+      const res = await fetch(`/api/mahasiswa/${encodeURIComponent(String(id))}`, {
         method: "PUT",
         headers: {
           "Content-Type": "application/json",
@@ -197,7 +200,7 @@ export default function EditMahasiswaPage() {
           .trim()
           .slice(0, 300);
         setErrorMsg(
-          `${message || validationErrors || rawMessage || "API menolak permintaan."} (HTTP ${res.status})`
+          `${message || validationErrors || rawMessage || (res.status === 500 ? "Backend Laravel gagal memproses perubahan mahasiswa. Periksa log Laravel untuk detail error." : "API menolak permintaan.")} (HTTP ${res.status})`
         );
         setLoading(false);
         return;

@@ -3,11 +3,11 @@
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import Cookies from "js-cookie";
-
-interface ProgramStudi {
-  id: number;
-  program_studi: string;
-}
+import {
+  getProgramStudiList,
+  PROGRAM_STUDI_OPTIONS,
+  type ProgramStudi,
+} from "../programStudi";
 
 export default function CreateMahasiswaPage() {
   const router = useRouter();
@@ -39,7 +39,7 @@ export default function CreateMahasiswaPage() {
     const fetchProdi = async () => {
       try {
         const token = Cookies.get("token");
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/mahasiswa`, {
+        const res = await fetch("/api/mahasiswa", {
           headers: {
             "Authorization": `Bearer ${token}`,
             "Accept": "application/json",
@@ -53,24 +53,9 @@ export default function CreateMahasiswaPage() {
 
         if (res.ok) {
           const data = await res.json();
-          const mahasiswas = Array.isArray(data)
-            ? data
-            : Array.isArray(data.data)
-              ? data.data
-              : Array.isArray(data.data?.data)
-                ? data.data.data
-                : [];
-          const uniqueProdi = new Map<number, string>();
-          mahasiswas.forEach((mhs: {
-            program_studi_id?: number;
-            program_studi?: { id?: number; program_studi?: string };
-          }) => {
-            const id = mhs.program_studi_id ?? mhs.program_studi?.id;
-            const name = mhs.program_studi?.program_studi;
-            if (id && name) uniqueProdi.set(id, name);
-          });
-          setProdiList(Array.from(uniqueProdi, ([id, program_studi]) => ({ id, program_studi })));
-          if (uniqueProdi.size === 0) {
+          const programs = getProgramStudiList(data);
+          setProdiList(programs.length > 0 ? programs : PROGRAM_STUDI_OPTIONS);
+          if (programs.length === 0) {
             setProdiError("Daftar program studi tidak ditemukan. Masukkan ID program studi secara manual.");
           }
         } else {
@@ -122,7 +107,7 @@ export default function CreateMahasiswaPage() {
         jenis_kelamin: formData.jenis_kelamin === "true",
       };
 
-      const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/mahasiswa`, {
+      const res = await fetch("/api/mahasiswa", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

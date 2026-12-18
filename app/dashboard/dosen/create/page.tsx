@@ -3,14 +3,41 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Cookies from "js-cookie";
+import {
+  BIDANG_KEILMUAN_OPTIONS,
+  JABATAN_FUNGSIONAL_OPTIONS,
+  STATUS_OPTIONS,
+} from "../formOptions";
+
+interface DosenFormData {
+  nidn: string;
+  nip: string;
+  nama: string;
+  tmt: string;
+  pangkat_id: string;
+  jenis_kelamin: string;
+  bidang_keilmuan: string;
+  jabatan_fungsional: string;
+  status: string;
+}
 
 export default function CreateDosenPage() {
   const router = useRouter();
-  const [formData, setFormData] = useState({ nidn: "", nip: "", nama: "" });
+  const [formData, setFormData] = useState<DosenFormData>({
+    nidn: "",
+    nip: "",
+    nama: "",
+    tmt: "",
+    pangkat_id: "",
+    jenis_kelamin: "",
+    bidang_keilmuan: "",
+    jabatan_fungsional: "",
+    status: "",
+  });
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
-  const handleChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleChange = (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setFormData({ ...formData, [event.target.name]: event.target.value });
   };
 
@@ -28,7 +55,7 @@ export default function CreateDosenPage() {
     }
 
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/dosen`, {
+      const response = await fetch("/api/dosen", {
         method: "POST",
         headers: {
           Authorization: `Bearer ${token}`,
@@ -38,7 +65,16 @@ export default function CreateDosenPage() {
         body: JSON.stringify({
           nidn: formData.nidn.trim(),
           nip: formData.nip.trim(),
-          nama: formData.nama.trim(),
+          nama_lengkap: formData.nama.trim(),
+          tmt: formData.tmt || null,
+          pangkat_id: formData.pangkat_id ? Number(formData.pangkat_id) : null,
+          jenis_kelamin:
+            formData.jenis_kelamin === ""
+              ? null
+              : formData.jenis_kelamin === "true",
+          bidang_keilmuan: formData.bidang_keilmuan.trim() || null,
+          jabatan_fungsional: formData.jabatan_fungsional.trim() || null,
+          status: formData.status.trim() || null,
         }),
       });
 
@@ -98,6 +134,49 @@ export default function CreateDosenPage() {
           <div>
             <label htmlFor="nama" className="block text-sm font-medium text-gray-700">Nama Lengkap</label>
             <input id="nama" name="nama" value={formData.nama} onChange={handleChange} required className="mt-1 block w-full rounded-md border border-gray-300 p-2 text-gray-900" />
+          </div>
+          <div>
+            <label htmlFor="tmt" className="block text-sm font-medium text-gray-700">TMT</label>
+            <input id="tmt" name="tmt" type="date" value={formData.tmt} onChange={handleChange} className="mt-1 block w-full rounded-md border border-gray-300 p-2 text-gray-900" />
+          </div>
+          <div>
+            <label htmlFor="pangkat_id" className="block text-sm font-medium text-gray-700">ID Pangkat</label>
+            <input id="pangkat_id" name="pangkat_id" type="number" min="1" step="1" value={formData.pangkat_id} onChange={handleChange} className="mt-1 block w-full rounded-md border border-gray-300 p-2 text-gray-900" />
+          </div>
+          <div>
+            <label htmlFor="jenis_kelamin" className="block text-sm font-medium text-gray-700">Jenis Kelamin</label>
+            <select id="jenis_kelamin" name="jenis_kelamin" value={formData.jenis_kelamin} onChange={handleChange} className="mt-1 block w-full rounded-md border border-gray-300 p-2 text-gray-900">
+              <option value="">-- Pilih Jenis Kelamin --</option>
+              <option value="true">Laki-laki</option>
+              <option value="false">Perempuan</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="bidang_keilmuan" className="block text-sm font-medium text-gray-700">Bidang Keilmuan</label>
+            <select id="bidang_keilmuan" name="bidang_keilmuan" value={formData.bidang_keilmuan} onChange={handleChange} className="mt-1 block w-full rounded-md border border-gray-300 p-2 text-gray-900">
+              <option value="">-- Pilih Bidang Keilmuan --</option>
+              {BIDANG_KEILMUAN_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="jabatan_fungsional" className="block text-sm font-medium text-gray-700">Jabatan Fungsional</label>
+            <select id="jabatan_fungsional" name="jabatan_fungsional" value={formData.jabatan_fungsional} onChange={handleChange} className="mt-1 block w-full rounded-md border border-gray-300 p-2 text-gray-900">
+              <option value="">-- Pilih Jabatan Fungsional --</option>
+              {JABATAN_FUNGSIONAL_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="status" className="block text-sm font-medium text-gray-700">Status</label>
+            <select id="status" name="status" value={formData.status} onChange={handleChange} className="mt-1 block w-full rounded-md border border-gray-300 p-2 text-gray-900">
+              <option value="">-- Pilih Status --</option>
+              {STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
           </div>
           <div className="flex justify-end gap-3 pt-4">
             <button type="button" onClick={() => router.push("/dashboard/dosen")} className="rounded-lg bg-gray-200 px-4 py-2 text-gray-700 hover:bg-gray-300">Batal</button>

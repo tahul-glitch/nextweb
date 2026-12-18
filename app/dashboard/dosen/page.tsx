@@ -9,6 +9,26 @@ interface Dosen {
   nip?: string | null;
   nama?: string | null;
   nama_lengkap?: string | null;
+  tmt?: string | null;
+  pangkat_id?: number | string | null;
+  jenis_kelamin?: boolean | number | string | null;
+  bidang_keilmuan?: string | null;
+  jabatan_fungsional?: string | null;
+  status?: string | null;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function getJenisKelaminLabel(value: Dosen["jenis_kelamin"]): string {
+  if (value === true || value === 1 || value === "1" || value === "true" || value === "Laki-laki") {
+    return "Laki-laki";
+  }
+  if (value === false || value === 0 || value === "0" || value === "false" || value === "Perempuan") {
+    return "Perempuan";
+  }
+  return "-";
 }
 
 function isDosen(value: unknown): value is Dosen {
@@ -39,6 +59,61 @@ function getList(data: unknown): Dosen[] {
   return list.filter(isDosen);
 }
 
+function getLastPage(data: unknown): number {
+  if (!isRecord(data)) return 1;
+  const pagination = isRecord(data.data) ? data.data : data;
+  const lastPage = Number(pagination.last_page);
+  return Number.isInteger(lastPage) && lastPage > 0 ? lastPage : 1;
+}
+
+async function fetchDosenPage(
+  page: number,
+  token: string,
+): Promise<{ data: Dosen[]; lastPage: number }> {
+  const pageQuery = page === 1 ? "" : `?page=${page}`;
+  let response: Response | null = null;
+  let responseText = "";
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    try {
+      response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/dosen${pageQuery}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        cache: "no-store",
+      });
+      responseText = await response.text();
+      if (response.ok) break;
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 300));
+    } catch {
+      if (attempt === 0) await new Promise((resolve) => setTimeout(resolve, 300));
+    }
+  }
+
+  if (!response) {
+    throw new Error(`Tidak dapat terhubung ke API dosen halaman ${page}.`);
+  }
+  if (!response.ok) {
+    let responseData: unknown = null;
+    try {
+      responseData = JSON.parse(responseText);
+    } catch {
+      // Gunakan status HTTP jika backend tidak mengembalikan JSON.
+    }
+    const message =
+      isRecord(responseData) && typeof responseData.message === "string"
+        ? responseData.message
+        : `Gagal memuat halaman ${page} data dosen.`;
+    throw new Error(`${message} (HTTP ${response.status})`);
+  }
+
+  let responseData: unknown;
+  try {
+    responseData = JSON.parse(responseText);
+  } catch {
+    throw new Error(`Respons API dosen halaman ${page} tidak dapat dibaca.`);
+  }
+
+  return { data: getList(responseData), lastPage: getLastPage(responseData) };
+}
+
 async function DosenTable() {
   const token = (await cookies()).get("token")?.value;
 
@@ -49,31 +124,22 @@ async function DosenTable() {
   let dosenList: Dosen[] = [];
   let errorMessage = "";
   try {
-    const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/dosen`, {
-      headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
-      cache: "no-store",
-    });
-    const responseText = await response.text();
-    let responseData: unknown;
-    try {
-      responseData = JSON.parse(responseText);
-    } catch {
-      errorMessage = "Respons API dosen tidak dapat dibaca.";
-    }
+    const firstPage = await fetchDosenPage(1, token);
+    dosenList = firstPage.data;
 
-    if (!errorMessage && !response.ok) {
-      const message =
-        responseData && typeof responseData === "object" && "message" in responseData &&
-        typeof responseData.message === "string"
-          ? responseData.message
-          : "Gagal memuat data dosen.";
-      errorMessage = `${message} (HTTP ${response.status})`;
-    }
-
-    if (!errorMessage) dosenList = getList(responseData);
+    for (let startPage = 2; startPage <= firstPage.lastPage; startPage += 4) {
+      const pageNumbers = Array.from(
+        { length: Math.min(4, firstPage.lastPage - startPage + 1) },
+        (_, index) => startPage + index,
+      );
+      const nextPages = await Promise.all(
+        pageNumbers.map((page) => fetchDosenPage(page, token)),
+      );
+      dosenList.push(...nextPages.flatMap((page) => page.data));
+      }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Kesalahan tidak diketahui";
-    errorMessage = `Tidak dapat terhubung ke API: ${message}`;
+    errorMessage = message;
   }
 
   if (errorMessage) {
@@ -88,17 +154,29 @@ async function DosenTable() {
             <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">NIDN</th>
             <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">NIP</th>
             <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Nama</th>
+            <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">TMT</th>
+            <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">ID Pangkat</th>
+            <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Jenis Kelamin</th>
+            <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Bidang Keilmuan</th>
+            <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Jabatan Fungsional</th>
+            <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Status</th>
             <th className="px-6 py-3 text-left text-xs font-medium uppercase text-gray-500">Aksi</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-200 bg-white">
           {dosenList.length === 0 ? (
-            <tr><td colSpan={4} className="px-6 py-4 text-center text-gray-500">Belum ada data dosen.</td></tr>
+            <tr><td colSpan={10} className="px-6 py-4 text-center text-gray-500">Belum ada data dosen.</td></tr>
           ) : dosenList.map((dosen) => (
             <tr key={dosen.id}>
               <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{dosen.nidn || "-"}</td>
               <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{dosen.nip || "-"}</td>
               <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{dosen.nama || dosen.nama_lengkap || "-"}</td>
+              <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{dosen.tmt?.split("T")[0] || "-"}</td>
+              <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{dosen.pangkat_id ?? "-"}</td>
+              <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{getJenisKelaminLabel(dosen.jenis_kelamin)}</td>
+              <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{dosen.bidang_keilmuan || "-"}</td>
+              <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{dosen.jabatan_fungsional || "-"}</td>
+              <td className="whitespace-nowrap px-6 py-4 text-sm text-gray-900">{dosen.status || "-"}</td>
               <td className="whitespace-nowrap px-6 py-4 text-sm">
                 <div className="flex items-center gap-3">
                   <Link href={`/dashboard/dosen/${dosen.id}/edit`} className="text-blue-600 hover:underline">Edit</Link>
